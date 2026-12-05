@@ -96,7 +96,12 @@
 
 <div class="wrap">
 	<div
-		{@attach (node: ShadowNode) => (column = node)}
+		{@attach (node: ShadowNode) => {
+			column = node;
+			return () => {
+				column = null;
+			};
+		}}
 		onlayout={on_column_layout}
 		onscrollchange={on_scroll_change}
 		class="column"

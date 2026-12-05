@@ -78,6 +78,12 @@ export const getThumb = (filepath: string): Promise<Buffer | null> => {
 	return task;
 };
 
+export const invalidateThumb = (filepath: string) => {
+	const key = pathKey(filepath);
+	cache.delete(key);
+	inflight.delete(key);
+};
+
 export const clearThumbCache = () => {
 	cacheEpoch++;
 	cache.clear();

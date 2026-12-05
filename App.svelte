@@ -17,17 +17,20 @@
 		const { palette, surfaces } = applyAppTheme(ui.dark);
 		let cancelled = false;
 		let tries = 0;
+		let timer: ReturnType<typeof setTimeout> | null = null;
 		const paint = async () => {
 			if (cancelled) return;
 			const ok = await syncTitlebar(ui.dark, surfaces.sidebar, palette.ink, palette.border);
 			if (cancelled || ok || ++tries > 30) return;
-			setTimeout(() => {
+			timer = setTimeout(() => {
+				timer = null;
 				void paint();
 			}, 50);
 		};
 		void paint();
 		return () => {
 			cancelled = true;
+			if (timer !== null) clearTimeout(timer);
 		};
 	});
 

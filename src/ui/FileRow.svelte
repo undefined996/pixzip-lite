@@ -82,6 +82,8 @@
 	$effect(() => {
 		if (!ready || !image) return;
 		const targetPath = filepath;
+		const _token = file.token;
+		void _token;
 		const node = image;
 		let alive = true;
 		void getThumb(targetPath).then((thumb) => {

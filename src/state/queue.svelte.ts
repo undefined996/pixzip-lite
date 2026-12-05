@@ -3,6 +3,7 @@ import { output, zip } from '../core/compress.ts';
 import { pathKey, targetExtname, uniqueOutputPath, uniquePathWithExt } from '../core/paths.ts';
 import type { Row, Space } from '../core/types.ts';
 import { replaceRows, rowsOf, settle, upsertRows } from './spaces.svelte.ts';
+import { invalidateThumb } from './thumbs.ts';
 
 type Job = {
 	space: Space;
@@ -144,15 +145,16 @@ export const recompress = (space: Space) => {
 		if (pending[i].space.id === space.id) pending.splice(i, 1);
 	}
 	const reserved = new Set<string>();
-	const next = rowsOf(space.id).map((row) =>
-		makeRow(
+	const next = rowsOf(space.id).map((row) => {
+		invalidateThumb(row.filepath);
+		return makeRow(
 			space,
 			row.filepath,
 			refreshFileSize(row.filepath, row.fileSize),
 			row.token + 1,
 			reserved
-		)
-	);
+		);
+	});
 	replaceRows(space.id, next);
 	enqueueRows(next, space);
 };
@@ -167,6 +169,7 @@ export const retryFile = (space: Space, filepath: string): boolean => {
 	}
 
 	const target = current[index];
+	invalidateThumb(target.filepath);
 	const reserved = new Set(
 		current.filter((row) => row.filepath !== filepath).map((row) => pathKey(row.outputPath))
 	);

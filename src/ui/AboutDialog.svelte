@@ -92,11 +92,11 @@
 	$effect(() => {
 		if (!open) {
 			requestSeq++;
-			installing = false;
-			installProgress = null;
 			return;
 		}
-		void runCheck();
+		if (!installing) {
+			void runCheck();
+		}
 		return () => {
 			requestSeq++;
 		};

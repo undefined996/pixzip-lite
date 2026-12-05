@@ -97,7 +97,15 @@ export const removeSpace = (id: string) => {
 
 export const showFile = (row: Row) => {
 	const target = row.status === 'completed' ? row.outputPath : row.filepath;
-	revealPath(target);
+	try {
+		revealPath(target);
+	} catch (error) {
+		toast({
+			title: 'Could not open folder',
+			description: error instanceof Error ? error.message : String(error),
+			tone: 'danger'
+		});
+	}
 };
 
 export const copyFile = async (row: Row) => {

@@ -1,6 +1,17 @@
 import path from 'node:path';
 import type { Format, Space } from './types.ts';
 
+const INVALID_SUFFIX_RE = /[<>:"/\\|?*\u0000-\u001f]/g;
+
+export const hasInvalidSuffixChars = (suffix: string): boolean => {
+	INVALID_SUFFIX_RE.lastIndex = 0;
+	return INVALID_SUFFIX_RE.test(suffix);
+};
+
+export const sanitizeSuffix = (suffix: string): string => {
+	return suffix.replace(INVALID_SUFFIX_RE, '');
+};
+
 export const targetExtname = (filepath: string, format: Format): string => {
 	const ext = path.extname(filepath).replace('.', '').toLowerCase();
 	if (format === 'original') return ext;
@@ -50,7 +61,7 @@ export const uniqueOutputPath = (
 		!space.originalOutput && space.outputDir ? space.outputDir : path.dirname(filepath);
 	const base = path.basename(filepath, path.extname(filepath));
 	const ext = targetExtname(filepath, space.format);
-	return pickUniquePath(dir, `${base}${space.suffix}`, ext, reserved);
+	return pickUniquePath(dir, `${base}${sanitizeSuffix(space.suffix)}`, ext, reserved);
 };
 
 export const uniquePathWithExt = (
@@ -68,7 +79,10 @@ export const outputPathFor = (filepath: string, space: Space): string => {
 	const dir =
 		!space.originalOutput && space.outputDir ? space.outputDir : path.dirname(filepath);
 	const base = path.basename(filepath, path.extname(filepath));
-	return path.join(dir, `${base}${space.suffix}.${targetExtname(filepath, space.format)}`);
+	return path.join(
+		dir,
+		`${base}${sanitizeSuffix(space.suffix)}.${targetExtname(filepath, space.format)}`
+	);
 };
 
 export const parentFolderName = (filepath: string): string => {

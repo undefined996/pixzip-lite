@@ -151,7 +151,7 @@
 		</div>
 	{:else}
 		<Scroller virtual estimate={58} pad="8px 14px">
-			{#each rows as file (file.filepath)}
+			{#each rows as file (`${file.spaceId}:${file.filepath}`)}
 				<FileRow {file} />
 			{/each}
 		</Scroller>

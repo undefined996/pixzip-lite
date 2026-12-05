@@ -1,5 +1,5 @@
 import './src/platform/native-runtime.ts';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { hasTestGpuixRenderer } from '@gpuix/native';
@@ -21,8 +21,9 @@ const cacheDir = path.join(workDir, 'native-cache');
 Bun.env.KILO_CONFIG_DIR = configDir;
 Bun.env.KILO_CACHE_DIR = cacheDir;
 
+const { getGifFrameCount, zip } = await import('./src/core/compress.ts');
 const { scanDirectory } = await import('./src/core/scan.ts');
-const { isSamePath, outputPathFor } = await import('./src/core/paths.ts');
+const { isSamePath, outputPathFor, sanitizeSuffix } = await import('./src/core/paths.ts');
 const { hasClipboardSupport } = await import('./src/platform/desktop.ts');
 const { shouldPreferXWayland } = await import('./src/platform/titlebar.ts');
 const {
@@ -35,6 +36,7 @@ const {
 	deleteSpace,
 	duplicateSpace,
 	flushPersist,
+	MAX_IMAGE_DIMENSION,
 	normalizeSpace,
 	patchSpace,
 	readSpacesFromFile,
@@ -44,10 +46,10 @@ const {
 	upsertRows
 } = await import('./src/state/spaces.svelte.ts');
 const { addFiles, clearSpace, retryFile } = await import('./src/state/queue.svelte.ts');
-const { clearThumbCache, getThumb } = await import('./src/state/thumbs.ts');
+const { clearThumbCache, getThumb, invalidateThumb } = await import('./src/state/thumbs.ts');
 const { default: App } = await import('./App.svelte');
 
-const CORE_CHECKS = 30;
+const CORE_CHECKS = 35;
 const UI_CHECKS = 11;
 
 try {
@@ -81,6 +83,17 @@ try {
 		JSON.stringify(scanned.map((item) => item.path)),
 		JSON.stringify([path.resolve(samplePath)])
 	);
+
+	// 1b. Symlink cycle protection prevents infinite recursion or duplicate entries.
+	const loopLinkPath = path.join(inputDir, 'loop');
+	symlinkSync(inputDir, loopLinkPath, process.platform === 'win32' ? 'junction' : 'dir');
+	const scannedWithLoop = scanDirectory(inputDir);
+	check(
+		'scanDirectory terminates cleanly on symlink cycle',
+		JSON.stringify(scannedWithLoop.map((item) => item.path)),
+		JSON.stringify([path.resolve(samplePath)])
+	);
+	rmSync(loopLinkPath, { force: true });
 
 	// 2. Compression success with isolated config directory.
 	patchSpace({
@@ -222,7 +235,7 @@ try {
 		false
 	);
 
-	// 7. Thumbnail cache & deduplication check.
+	// 7. Thumbnail cache, deduplication, and invalidation check.
 	const thumb1 = await getThumb(samplePath);
 	const thumb2 = await getThumb(samplePath);
 	check(
@@ -231,8 +244,91 @@ try {
 		true
 	);
 	check('thumbnail cache returns same instance', thumb1 === thumb2, true);
+	invalidateThumb(samplePath);
+	const thumb3 = await getThumb(samplePath);
+	check('invalidateThumb evicts cached thumbnail', Boolean(thumb3 && thumb3 !== thumb1), true);
 
-	// 8. Space normalization, legacy Electron migration, duplicate/delete, window bounds.
+	// 7b. EXIF keep/strip and Sharp GIF frame count check.
+	const exifJpgPath = path.join(workDir, 'exif-source.jpg');
+	const exifJpg = await sharp({
+		create: { width: 16, height: 16, channels: 3, background: { r: 220, g: 80, b: 40 } }
+	})
+		.jpeg()
+		.withExif({ IFD0: { Make: 'KiloTest' } })
+		.toBuffer();
+	await Bun.write(exifJpgPath, exifJpg);
+	const strippedExif = await zip({
+		filepath: exifJpgPath,
+		outputPath: path.join(workDir, 'exif-stripped.jpg'),
+		targetExtname: 'jpg',
+		level: 3,
+		keepExif: false
+	});
+	const keptExif = await zip({
+		filepath: exifJpgPath,
+		outputPath: path.join(workDir, 'exif-kept.jpg'),
+		targetExtname: 'jpg',
+		level: 3,
+		keepExif: true
+	});
+	check(
+		'zip strips EXIF when keepExif is false and keeps EXIF when true',
+		(await sharp(strippedExif.buffer).metadata()).exif === undefined &&
+			Boolean((await sharp(keptExif.buffer).metadata()).exif),
+		true
+	);
+
+	const gif1Path = path.join(workDir, 'single.gif');
+	const gif2Path = path.join(workDir, 'animated.gif');
+	const gif1 = await sharp({
+		create: { width: 8, height: 8, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 1 } }
+	})
+		.gif()
+		.toBuffer();
+	const gifFrameA = await sharp({
+		create: { width: 8, height: 8, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 1 } }
+	})
+		.raw()
+		.toBuffer();
+	const gifFrameB = await sharp({
+		create: { width: 8, height: 8, channels: 4, background: { r: 0, g: 0, b: 255, alpha: 1 } }
+	})
+		.raw()
+		.toBuffer();
+	const gif2 = await sharp(Buffer.concat([gifFrameA, gifFrameB]), {
+		raw: { width: 8, height: 16, channels: 4, pageHeight: 8 }
+	})
+		.gif({ delay: [100, 100] })
+		.toBuffer();
+	await Bun.write(gif1Path, gif1);
+	await Bun.write(gif2Path, gif2);
+	check(
+		'getGifFrameCount distinguishes single-frame and animated GIFs',
+		(await getGifFrameCount(gif1Path)) === 1 && (await getGifFrameCount(gif2Path)) === 2,
+		true
+	);
+
+	// 8. Space normalization, suffix sanitization, dimension cap, legacy Electron migration, duplicate/delete, window bounds.
+	const sanitized = normalizeSpace({
+		id: 'sanitized_1',
+		name: 'Sanitized',
+		width: MAX_IMAGE_DIMENSION + 5000,
+		height: 256,
+		suffix: '../a/b:c*d',
+		format: 'png',
+		level: 4,
+		originalOutput: true,
+		outputDir: '',
+		keepExif: false
+	});
+	check(
+		'sanitizeSuffix and normalizeSpace strip illegal chars and cap dimensions',
+		sanitizeSuffix('../a/b:c*d') === '..abcd' &&
+			sanitized?.suffix === '..abcd' &&
+			sanitized?.width === MAX_IMAGE_DIMENSION &&
+			sanitized?.height === 256,
+		true
+	);
 	const normalized = normalizeSpace({
 		id: 'legacy_1',
 		name: 'Legacy',

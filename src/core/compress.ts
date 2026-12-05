@@ -1,7 +1,7 @@
-import { extname } from 'node:path';
-import { decompressFrames, parseGIF } from 'gifuct-js';
+import { renameSync, rmSync } from 'node:fs';
+import { dirname, extname, join } from 'node:path';
 import sharp from 'sharp';
-import type { FormatEnum, Sharp } from 'sharp';
+import type { FormatEnum } from 'sharp';
 
 sharp.cache(false);
 
@@ -16,10 +16,9 @@ const qualityMap: Partial<Record<SharpFormat, number>> = {
 	gif: 0.6
 };
 
-async function getGifFrameCount(filepath: string): Promise<number> {
-	const arrayBuffer = await Bun.file(filepath).arrayBuffer();
-	const gif = parseGIF(arrayBuffer);
-	return decompressFrames(gif, false).length;
+export async function getGifFrameCount(filepath: string): Promise<number> {
+	const metadata = await sharp(filepath).metadata();
+	return metadata.pages ?? 1;
 }
 
 export type CompressTask = {
@@ -62,10 +61,6 @@ const getQuality = (format: SharpFormat, level: number): number => {
 	return Math.max(1, Math.min(100, Math.floor((11 - level) * 10 * quality)));
 };
 
-const applyExif = (instance: Sharp, keep: boolean): Sharp => {
-	return keep ? instance.keepExif() : instance.withExif({});
-};
-
 export const zip = async (
 	task: CompressTask
 ): Promise<{ buffer: Buffer; format: SharpFormat }> => {
@@ -74,13 +69,14 @@ export const zip = async (
 	const quality = getQuality(format, task.level);
 	const sharpFormat: keyof FormatEnum | 'avif' = format === 'jpg' ? 'jpeg' : format;
 
-	const instance = sharp(task.filepath, {
+	const base = sharp(task.filepath, {
 		animated: needAnimated && format !== 'avif'
-	})
-		.withMetadata()
-		.keepIccProfile();
+	});
+	const prepared = task.keepExif
+		? base.keepIccProfile().keepExif()
+		: base.rotate().keepIccProfile();
 
-	const buffer = await applyExif(instance, task.keepExif)
+	const buffer = await prepared
 		.resize({
 			width: task.width,
 			height: task.height
@@ -101,9 +97,19 @@ export async function output(
 	task: Pick<CompressTask, 'outputPath'>
 ): Promise<{ size: number; filepath: string }> {
 	const outFilepath = task.outputPath;
-	const size = await Bun.write(outFilepath, buffer);
-	return {
-		size,
-		filepath: outFilepath
-	};
+	const tmpPath = join(dirname(outFilepath), `.kilo-${process.pid}-${crypto.randomUUID()}.tmp`);
+	let renamed = false;
+	try {
+		const size = await Bun.write(tmpPath, buffer);
+		renameSync(tmpPath, outFilepath);
+		renamed = true;
+		return {
+			size,
+			filepath: outFilepath
+		};
+	} finally {
+		if (!renamed) {
+			rmSync(tmpPath, { force: true });
+		}
+	}
 }

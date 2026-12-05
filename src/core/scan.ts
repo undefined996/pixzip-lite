@@ -19,8 +19,7 @@ export const isImage = (filepath: string): boolean => {
 	return imageExtension.has(extname(filepath).toLowerCase());
 };
 
-export const scanDirectory = (dir: string): ScannedFile[] => {
-	const results: ScannedFile[] = [];
+const scanInto = (dir: string, results: ScannedFile[], visited: Set<string>): void => {
 	const resolved = path.resolve(dir);
 	const stat = fs.statSync(resolved);
 
@@ -31,10 +30,19 @@ export const scanDirectory = (dir: string): ScannedFile[] => {
 				size: stat.size
 			});
 		}
-		return results;
+		return;
 	}
 
-	if (!stat.isDirectory()) return results;
+	if (!stat.isDirectory()) return;
+
+	let real = resolved;
+	try {
+		real = fs.realpathSync(resolved);
+	} catch {
+		// Fall back to resolved path if realpath fails.
+	}
+	if (visited.has(real)) return;
+	visited.add(real);
 
 	const list = fs.readdirSync(resolved);
 	for (const file of list) {
@@ -48,7 +56,7 @@ export const scanDirectory = (dir: string): ScannedFile[] => {
 		}
 
 		if (childStat.isDirectory()) {
-			results.push(...scanDirectory(filePath));
+			scanInto(filePath, results, visited);
 		} else if (childStat.isFile() && isImage(filePath)) {
 			results.push({
 				path: path.resolve(filePath),
@@ -56,6 +64,10 @@ export const scanDirectory = (dir: string): ScannedFile[] => {
 			});
 		}
 	}
+};
 
+export const scanDirectory = (dir: string): ScannedFile[] => {
+	const results: ScannedFile[] = [];
+	scanInto(dir, results, new Set<string>());
 	return results;
 };

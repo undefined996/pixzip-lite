@@ -1,16 +1,32 @@
 import path from 'node:path';
+import { getOriginalWaylandDisplay } from './titlebar.ts';
 
 export { copyFilePath, copyFilePaths, hasClipboardSupport } from './clipboard.ts';
 
 const isEnoent = (error: unknown): boolean =>
 	typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
 
+const linuxChildEnv = (extra?: Record<string, string>): Record<string, string | undefined> | undefined => {
+	const originalWayland =
+		process.platform === 'linux' && !Bun.env.WAYLAND_DISPLAY
+			? getOriginalWaylandDisplay()
+			: undefined;
+	if (!extra && !originalWayland) return undefined;
+	return {
+		...Bun.env,
+		...(originalWayland ? { WAYLAND_DISPLAY: originalWayland } : {}),
+		...extra
+	};
+};
+
 const spawnDetached = (cmd: string[], windowsHide?: boolean): void => {
+	const env = linuxChildEnv();
 	Bun.spawn(cmd, {
 		detached: true,
 		stdin: 'ignore',
 		stdout: 'ignore',
 		stderr: 'ignore',
+		...(env ? { env } : {}),
 		...(windowsHide !== undefined ? { windowsHide } : {})
 	}).unref();
 };
@@ -44,12 +60,13 @@ export const openExternal = (url: string): void => {
 };
 
 const runExecFile = async (command: string, args: string[], env?: Record<string, string>) => {
+	const childEnv = linuxChildEnv(env);
 	const proc = Bun.spawn([command, ...args], {
 		stdin: 'ignore',
 		stdout: 'ignore',
 		stderr: 'pipe',
 		windowsHide: true,
-		...(env ? { env: { ...Bun.env, ...env } } : {})
+		...(childEnv ? { env: childEnv } : {})
 	});
 	const [code, stderrText] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
 	if (code !== 0) {

@@ -1,12 +1,14 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { sanitizeSuffix } from '../core/paths.ts';
 import type { Format, Row, Space, WindowBounds } from '../core/types.ts';
 
 export type { Format, Row, Space, WindowBounds };
 
 export const MIN_WINDOW_WIDTH = 960;
 export const MIN_WINDOW_HEIGHT = 640;
+export const MAX_IMAGE_DIMENSION = 32768;
 export const DEFAULT_WINDOW_BOUNDS: WindowBounds = { width: 1180, height: 760 };
 
 type Saved = {
@@ -35,7 +37,7 @@ const DEFAULT_SPACE: Space = {
 
 const normalizeDimension = (value: unknown): number | undefined => {
 	if (typeof value !== 'number' || !Number.isFinite(value) || value < 1) return undefined;
-	return Math.floor(value);
+	return Math.min(MAX_IMAGE_DIMENSION, Math.floor(value));
 };
 
 const normalizeFormat = (value: unknown): Format => {
@@ -57,7 +59,7 @@ export function normalizeSpace(raw: unknown, fallbackIndex = 0): Space | null {
 	const name = typeof obj.name === 'string' ? obj.name : 'Space';
 	const width = normalizeDimension(obj.width);
 	const height = normalizeDimension(obj.height);
-	const suffix = typeof obj.suffix === 'string' ? obj.suffix : '-min';
+	const suffix = typeof obj.suffix === 'string' ? sanitizeSuffix(obj.suffix) : '-min';
 	const format = normalizeFormat(obj.format);
 	const level =
 		typeof obj.level === 'number' && Number.isFinite(obj.level)
@@ -201,7 +203,7 @@ let dirty = false;
 const writeSnapshot = () => {
 	if (!dirty) return;
 	const file = storeFile();
-	const tmp = `${file}.tmp`;
+	const tmp = `${file}.${process.pid}.tmp`;
 	try {
 		mkdirSync(path.dirname(file), { recursive: true });
 		const data: Saved = {

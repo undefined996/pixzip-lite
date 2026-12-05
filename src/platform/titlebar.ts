@@ -1,4 +1,4 @@
-import { dlopen, FFIType, JSCallback, ptr } from 'bun:ffi';
+import { dlopen, FFIType, JSCallback, ptr, type Pointer } from 'bun:ffi';
 
 // GNOME's Wayland compositor draws no server-side titlebar and @gpuix/native@0.11.0 does not
 // expose window move, so GPUI falls back to a static non-draggable bar. On GNOME with XWayland
@@ -62,6 +62,8 @@ const DWMWA_BORDER_COLOR = 34;
 const DWMWA_CAPTION_COLOR = 35;
 const DWMWA_TEXT_COLOR = 36;
 
+type Win32Handle = Pointer | bigint;
+
 type Win32Titlebar = {
 	paint: (dark: boolean, background: string, ink: string, border: string) => boolean;
 };
@@ -102,11 +104,11 @@ async function initWin32(): Promise<Win32Titlebar | null> {
 		const attrBuf = Buffer.alloc(4);
 		const myPid = kernel32.symbols.GetCurrentProcessId();
 
-		let hwnd: bigint | null = null;
-		let found: bigint | null = null;
+		let hwnd: Win32Handle | null = null;
+		let found: Win32Handle | null = null;
 
 		const enumerate = new JSCallback(
-			(handle: bigint) => {
+			(handle: Win32Handle) => {
 				user32.symbols.GetWindowThreadProcessId(handle, ptr(pidBuf));
 				if (pidBuf.readUInt32LE(0) !== myPid) return 1;
 				const length = user32.symbols.GetClassNameW(handle, ptr(classBuf), 31);
@@ -127,7 +129,7 @@ async function initWin32(): Promise<Win32Titlebar | null> {
 			return hwnd;
 		};
 
-		const setAttr = (handle: bigint, attribute: number, value: number) => {
+		const setAttr = (handle: Win32Handle, attribute: number, value: number) => {
 			attrBuf.writeUInt32LE(value >>> 0, 0);
 			dwmapi.symbols.DwmSetWindowAttribute(handle, attribute, ptr(attrBuf), 4);
 		};

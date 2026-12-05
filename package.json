@@ -18,14 +18,13 @@
 		"sharp"
 	],
 	"dependencies": {
-		"gifuct-js": "^2.1.2",
 		"gpuix-svelte": "^0.6.0",
 		"gpuix-svelte-ui": "^0.6.0",
-		"sharp": "^0.35.5"
+		"sharp": "^0.35.6"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.4.5",
-		"svelte-check": "^4.7.8",
+		"svelte-check": "^4.7.9",
 		"typescript": "^5.9.3"
 	}
 }

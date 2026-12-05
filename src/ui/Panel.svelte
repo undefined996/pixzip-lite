@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Checkbox, Slider, TextField } from 'gpuix-svelte-ui';
-	import { targetExtname } from '../core/paths.ts';
+	import { hasInvalidSuffixChars, targetExtname } from '../core/paths.ts';
 	import { chooseOutputDir } from '../state/actions.ts';
-	import { currentSpace, patchSpace } from '../state/spaces.svelte.ts';
+	import { currentSpace, MAX_IMAGE_DIMENSION, patchSpace } from '../state/spaces.svelte.ts';
 	import { fadeMotion } from './motion.ts';
 	import PillButton from './PillButton.svelte';
 	import ScrollArea from './ScrollArea.svelte';
@@ -41,8 +41,10 @@
 
 	let widthDraft = $state('');
 	let heightDraft = $state('');
+	let suffixDraft = $state('');
 	let widthError = $state<string | null>(null);
 	let heightError = $state<string | null>(null);
+	let suffixError = $state<string | null>(null);
 	let lastSpaceId = '';
 
 	$effect(() => {
@@ -51,8 +53,10 @@
 			lastSpaceId = id;
 			widthDraft = numberOrBlank(space?.width);
 			heightDraft = numberOrBlank(space?.height);
+			suffixDraft = space?.suffix ?? '';
 			widthError = null;
 			heightError = null;
+			suffixError = null;
 		}
 	});
 
@@ -60,17 +64,34 @@
 		const trimmed = value.trim();
 		const isEmpty = trimmed === '';
 		const isPositiveInt = /^[1-9]\d*$/.test(trimmed);
-		const error = isEmpty || isPositiveInt ? null : 'Positive integer';
+		const parsed = isPositiveInt ? Number(trimmed) : undefined;
+		const error = isEmpty
+			? null
+			: !isPositiveInt
+				? 'Positive integer'
+				: parsed !== undefined && parsed > MAX_IMAGE_DIMENSION
+					? `Max ${MAX_IMAGE_DIMENSION} px`
+					: null;
 
 		if (field === 'width') {
 			widthDraft = value;
 			widthError = error;
-			if (!error) patchSpace({ width: isEmpty ? undefined : Number(trimmed) });
+			if (!error) patchSpace({ width: isEmpty ? undefined : parsed });
 		} else {
 			heightDraft = value;
 			heightError = error;
-			if (!error) patchSpace({ height: isEmpty ? undefined : Number(trimmed) });
+			if (!error) patchSpace({ height: isEmpty ? undefined : parsed });
 		}
+	};
+
+	const handleSuffixChange = (value: string) => {
+		suffixDraft = value;
+		if (hasInvalidSuffixChars(value)) {
+			suffixError = 'Cannot contain / \\ : * ? " < > |';
+			return;
+		}
+		suffixError = null;
+		patchSpace({ suffix: value });
 	};
 </script>
 
@@ -161,8 +182,9 @@
 				{/if}
 				<TextField
 					label="Filename suffix"
-					value={space.suffix}
-					onchange={(value) => patchSpace({ suffix: value })}
+					value={suffixDraft}
+					error={suffixError}
+					onchange={handleSuffixChange}
 				/>
 				<div class="preview">
 					<div class="preview-label">Output</div>

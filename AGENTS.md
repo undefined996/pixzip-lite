@@ -24,9 +24,9 @@ bun build.ts --archive  # builds single-file executable, release zip archive, an
 - `build.ts` — collects target `sharp` + `libvips` binaries (`node_modules/@img/sharp-*`) and fonts, generates transient `.native-assets.ts` / `.standalone-build.ts` to embed them as Bun file assets with a content hash, invokes `gpuix-svelte/build`, and cleans up temporary build files.
 - `test.ts` — self-contained verification script using `gpuix-svelte/test` (`check()`, `finish()`, `mount_headless()`, `click_test_id()`). Keep the expected `check` count handed to `finish()` exact.
 - `src/core/` — pure Sharp domain engine (`types.ts`, `scan.ts`, `paths.ts`, `compress.ts`). Must have **zero** Svelte or GPUI imports.
-- `src/platform/` — OS and runtime adapters (`native-runtime.ts`, `desktop.ts`, `clipboard.ts`, `titlebar.ts`).
+- `src/platform/` — OS and runtime adapters (`native-runtime.ts`, `desktop.ts`, `clipboard.ts`, `titlebar.ts`, `fonts.ts`).
 - `src/state/` — Svelte 5 runes state modules (`spaces.svelte.ts`, `queue.svelte.ts`, `thumbs.ts`, `actions.ts`).
-- `src/ui/` — theme tokens (`theme.ts`), inline SVG icon strings (`icons.ts`), and GPUI-native `.svelte` components (`Sidebar.svelte`, `Panel.svelte`, `Stage.svelte`, `FileRow.svelte`, `AboutDialog.svelte`).
+- `src/ui/` — theme tokens (`theme.ts`), inline SVG icon strings (`icons.ts`), motion helpers (`motion.ts`), and GPUI-native `.svelte` components (`Sidebar.svelte`, `Panel.svelte`, `Stage.svelte`, `FileRow.svelte`, `AboutDialog.svelte`, `FadeDialog.svelte`, `FadeMenu.svelte`, `PillButton.svelte`, `ScrollArea.svelte`, `SegmentedTabs.svelte`, `SelectField.svelte`, `Toaster.svelte`).
 - `assets/icon.png` — application icon packaged by `build.ts`.
 
 ## TypeScript & Svelte Rules
